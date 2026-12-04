@@ -53,12 +53,13 @@ export const PAGE_GUIDES = {
     title: "Başkasının tarzını nasıl kopyalarım?",
     steps: [
       <>Tarzını beğendiğin videoları indir (2–3 video en iyi sonucu verir; aynı tarzda olmaları önemli).</>,
-      <><b>Videoları seç</b> ile yükle ve skill&apos;e bir isim ver.</>,
+      <><b>Analiz türünü</b> seç: <b>Normal</b> çoğu tarz için yeterli ve hızlıdır (~%80–85 benzerlik). <b>Detaylı</b> ise deneme üretip referansla karşılaştırarak tarzı birebir kopyalamayı hedefler (%90+), ama daha uzun sürer.</>,
+      <><b>Videoları seç</b> ile yükle (detaylı analizde ekran görüntüsü de ekleyebilirsin) ve skill&apos;e bir isim ver.</>,
       <>İstersen <b>Prompt</b> kutusuna ekstra kurallar yaz: &quot;altyazı hep altta olsun&quot;, &quot;geçişler sert olsun&quot; gibi.</>,
-      <><b>Tarzı çıkar ve skill yaz</b> butonuna bas. Claude kareleri inceler ve tarzı tarif eden bir skill yazar (birkaç dakika sürebilir).</>,
+      <>Analizi başlat. Sistem kesmeleri bulur, animasyonları kare kare çözer, renkleri ölçer, konuşmayı yazıya döker; Claude da bunlardan ölçülü bir kılavuz yazar.</>,
       <>Bitince skill Video Stüdyosu&apos;nda seçilebilir olur. Artık kendi videolarını o tarzda üretebilirsin.</>,
     ],
-    tip: "Skill satın almana gerek yok: herhangi bir videonun tarzını birkaç dakikada kendi skill'ine çevirebilirsin.",
+    tip: "Skill satın almana gerek yok: herhangi bir videonun tarzını kendi skill'ine çevirebilirsin.",
   },
 } satisfies Record<string, PageGuide>;
 

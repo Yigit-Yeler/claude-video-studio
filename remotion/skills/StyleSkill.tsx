@@ -1,5 +1,6 @@
 import { AbsoluteFill, interpolate, useCurrentFrame } from "remotion";
 import type { StyleSkillSpec } from "../../lib/style-skill";
+import { useGoogleFont } from "./useGoogleFont";
 
 const GRADE: Record<StyleSkillSpec["style"]["grade"], string | null> = {
   neutral: null,
@@ -12,6 +13,7 @@ const GRADE: Record<StyleSkillSpec["style"]["grade"], string | null> = {
 export const StyleSkill: React.FC<{ spec: StyleSkillSpec }> = ({ spec }) => {
   const frame = useCurrentFrame();
   const { style } = spec;
+  const googleFamily = useGoogleFont(style.googleFont);
   const grade = GRADE[style.grade];
   const justifyContent =
     style.subtitlePosition === "top"
@@ -87,7 +89,7 @@ export const StyleSkill: React.FC<{ spec: StyleSkillSpec }> = ({ spec }) => {
             transform,
             maxWidth: 920,
             color: style.primaryText,
-            fontFamily: style.fontFamily,
+            fontFamily: googleFamily ? `"${googleFamily}", ${style.fontFamily}` : style.fontFamily,
             fontSize: 68,
             fontWeight: 700,
             lineHeight: 1.12,

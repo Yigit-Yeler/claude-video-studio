@@ -27,6 +27,12 @@ export type StyleSkillSpec = {
   maxSeconds?: number;
   /** Stüdyoda zaman çizelgesi editörünü açar: kullanıcı animasyon ve görsel aralıklarını işaretler. */
   timelineEditor?: boolean;
+  /** Skill'le birlikte saklanan temsilci referans kareleri (data/generated-skills/<id>/ içindeki dosya adları). */
+  frames?: string[];
+  /** Skill'in hangi analizle üretildiği. */
+  analysisMode?: AnalysisMode;
+  /** Detaylı analizde deneme üretimi ile referansın karşılaştırma sonucu. */
+  verification?: SkillVerification;
   style: {
     fontFamily: string;
     primaryText: string;
@@ -37,8 +43,23 @@ export type StyleSkillSpec = {
     grade: GradeStyle;
     motion: MotionStyle;
     subtitlePosition: SubtitlePosition;
+    /** Altyazı için Google Fonts yazı tipi adı (ör. "Montserrat"). Yoksa fontFamily kullanılır. */
+    googleFont?: string;
   };
 };
+
+export const ANALYSIS_MODES = ["standard", "detailed"] as const;
+export type AnalysisMode = (typeof ANALYSIS_MODES)[number];
+
+export type SkillVerification = {
+  /** Ajanın deneme ile referans arasında tahmin ettiği benzerlik (0–100). */
+  score: number;
+  rounds: number;
+  notes: string;
+};
+
+const SAFE_FRAME = /^[a-z0-9-]+.(jpg|png)$/;
+const GOOGLE_FONT = /^[A-Za-z0-9 ]{2,40}$/;
 
 const FONT_STACKS = [
   "Arial, Helvetica, sans-serif",
@@ -86,6 +107,9 @@ export function parseStyleSkillSpec(value: unknown): StyleSkillSpec | null {
     ...(Number.isFinite(outro) && outro > 0 ? { outroSeconds: Math.min(8, outro) } : {}),
     ...(raw.timeline === "music" || raw.timeline === "cut" ? { timeline: raw.timeline } : {}),
     ...(raw.timelineEditor === true ? { timelineEditor: true } : {}),
+    ...(Array.isArray(raw.frames) ? { frames: raw.frames.filter((name): name is string => typeof name === "string" && SAFE_FRAME.test(name)).slice(0, 16) } : {}),
+    ...(raw.analysisMode && (ANALYSIS_MODES as readonly string[]).includes(raw.analysisMode) ? { analysisMode: raw.analysisMode } : {}),
+    ...(parseVerification(raw.verification) ? { verification: parseVerification(raw.verification)! } : {}),
     ...(raw.timeline === "music" && Number.isFinite(maxSeconds) && maxSeconds > 0 ? { maxSeconds: Math.min(60, Math.max(5, maxSeconds)) } : {}),
     style: {
       fontFamily,
@@ -97,6 +121,19 @@ export function parseStyleSkillSpec(value: unknown): StyleSkillSpec | null {
       grade: oneOf(style.grade, GRADES, "neutral"),
       motion: oneOf(style.motion, MOTIONS, "static"),
       subtitlePosition: oneOf(style.subtitlePosition, SUBTITLE_POSITIONS, "bottom"),
+      ...(typeof style.googleFont === "string" && GOOGLE_FONT.test(style.googleFont.trim()) ? { googleFont: style.googleFont.trim() } : {}),
     },
+  };
+}
+
+function parseVerification(value: unknown): SkillVerification | null {
+  if (!value || typeof value !== "object") return null;
+  const raw = value as Partial<SkillVerification>;
+  const score = Number(raw.score);
+  if (!Number.isFinite(score)) return null;
+  return {
+    score: Math.round(Math.min(100, Math.max(0, score))),
+    rounds: Math.max(0, Math.round(Number(raw.rounds) || 0)),
+    notes: text(raw.notes, 3000, ""),
   };
 }

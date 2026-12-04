@@ -3,13 +3,29 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import ffmpegPath from "ffmpeg-static";
-import { claudeAuthStatus, claudeEnv, DEFAULT_CLAUDE_MODEL, DEFAULT_EFFORT, modelLabel, openClaudeLogin, resolveClaudeCommand } from "./claude-cli";
-import { parseStyleSkillSpec, type StyleSkillSpec } from "./style-skill";
+import {
+  CLAUDE_MODELS,
+  claudeAuthStatus,
+  claudeEnv,
+  DEFAULT_CLAUDE_MODEL,
+  DEFAULT_EFFORT,
+  isEffortLevel,
+  modelLabel,
+  openClaudeLogin,
+  resolveClaudeCommand,
+} from "./claude-cli";
+import { buildSkillInstruction } from "./skill-prompt";
+import { researchReferences } from "./skill-research";
+import { prepareVerifyWorkspace, type VerifyWorkspace } from "./skill-verify";
+import { parseStyleSkillSpec, type AnalysisMode, type StyleSkillSpec } from "./style-skill";
 import { errorMessage } from "./errors";
 
 export type SkillJobState = {
   id: string;
   status: "analyzing" | "success" | "error";
+  mode?: AnalysisMode;
+  /** Şu anki adım (ör. "kareler çıkarılıyor"); arayüzde gösterilir. */
+  stage?: string | null;
   error: string | null;
   skill: StyleSkillSpec | null;
   modelName: string | null;
@@ -18,8 +34,11 @@ export type SkillJobState = {
 };
 
 const VIDEO_EXTENSIONS = new Set([".mp4", ".webm", ".mov", ".mkv"]);
+const IMAGE_EXTENSIONS = new Set([".png", ".jpg", ".jpeg", ".webp"]);
 const MAX_VIDEOS = 8;
+const MAX_IMAGES = 12;
 const MAX_BYTES = 150 * 1024 * 1024;
+const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 
 let activeJobId: string | null = null;
 
@@ -81,10 +100,6 @@ export async function listGeneratedSkills(): Promise<StyleSkillSpec[]> {
   return skills.sort((a, b) => a.name.localeCompare(b.name, "tr"));
 }
 
-function formatModelName(model: { id: string } | undefined): string | null {
-  return modelLabel(model?.id);
-}
-
 function slugify(name: string): string {
   const base = name
     .toLocaleLowerCase("tr")
@@ -95,9 +110,6 @@ function slugify(name: string): string {
     .slice(0, 40);
   return base || "stil";
 }
-
-const MAX_FRAMES_PER_VIDEO = 12;
-const MAX_TOTAL_FRAMES = 48;
 
 function videoDuration(binary: string, videoPath: string): Promise<number> {
   return new Promise((resolve) => {
@@ -175,90 +187,107 @@ export const GeneratedStyleSkill: React.FC = () => {
   await fs.writeFile(path.join(componentDirectory, `${spec.id}.tsx`), component, "utf8");
 }
 
-async function analyze(id: string, prompt: string, skillName: string, strict: boolean): Promise<void> {
-  const directory = jobDirectory(id);
-  const videoDirectory = path.join(directory, "videos");
-  const names = (await fs.readdir(videoDirectory)).filter((name) =>
-    VIDEO_EXTENSIONS.has(path.extname(name).toLowerCase()),
-  );
-  const framePaths: string[] = [];
-  const notes: string[] = [];
-
-  const perVideo = Math.max(4, Math.min(MAX_FRAMES_PER_VIDEO, Math.floor(MAX_TOTAL_FRAMES / Math.max(1, names.length))));
-  for (const name of names) {
-    const frames = await extractFrames(path.join(videoDirectory, name), path.join(directory, "frames", name), perVideo);
-    notes.push(`${name}: ${frames.length} kare`);
-    framePaths.push(...frames);
+/** Skill kılavuzunun yanında saklanan kareler; video ajanı render sırasında bunlara bakar. */
+async function storeKeyFrames(id: string, frames: string[]): Promise<string[]> {
+  const directory = path.join(skillsDirectory(), id);
+  await fs.rm(directory, { recursive: true, force: true });
+  await fs.mkdir(directory, { recursive: true });
+  const names: string[] = [];
+  for (const [index, frame] of frames.entries()) {
+    const extension = path.extname(frame).toLowerCase() === ".png" ? ".png" : ".jpg";
+    const name = `frame-${String(index + 1).padStart(2, "0")}${extension}`;
+    await fs.copyFile(frame, path.join(directory, name));
+    names.push(name);
   }
+  return names;
+}
 
-  const instruction = [
-    "Referans videolardan çıkarılan kareleri Read aracıyla tek tek incele.",
-    "Kareleri bu mesaja yapıştırma. Yollar:",
-    ...framePaths.map((frame) => `- ${frame}`),
-    "Kareler her videonun başından sonuna eşit aralıklarla alındı (dosya adındaki sıra zamandır).",
-    "Ortak tarzı yaz: geçişler, hareket, renk, yazı tipi hissi, altyazı animasyonu, ses efekti ritmi.",
-    "Ses dalgasını duymuyorsun; görüntü ritminden ve kullanıcının notundan çıkarım yap, uydurma iddia etme.",
-    strict
-      ? "guide alanı, bu skill seçildiğinde video ajanının birebir uygulayacağı bağlayıcı bir Markdown kılavuzdur: sahne türleri ve ritim, altyazı (Google Fonts yazı tipi, px boyut, konum, kelime animasyonu), giriş/çıkış, geçişler, grafik/kart stilleri, kapanış, ses efektleri ve yasaklar. 1080x1920 için somut ölçüler ve 30 fps kare sayıları ver."
-      : "guide alanı, video ajanının esinleneceği bir Markdown stil notudur: sahne türleri ve ritim, altyazı (Google Fonts yazı tipi, px boyut, konum, kelime animasyonu), giriş/çıkış, geçişler, grafik/kart stilleri, kapanış ve ses efektleri. 1080x1920 için somut ölçüler ve 30 fps kare sayıları ver. Yasak listesi yazma; ajan bu notları kendi yorumuyla kullanacak.",
-    "outroSeconds: videolar konuşma bittikten sonra ayrı bir kapanış kartıyla bitiyorsa o kartın saniyesi (ör. 3.5), yoksa 0.",
-    "Dosya oluşturma. Yalnızca tek bir JSON nesnesi döndür.",
-    "Şema:",
-    '{"name":"","summary":"","analysis":"","guide":"","outroSeconds":0,"style":{"fontFamily":"Arial, Helvetica, sans-serif","primaryText":"#f8fafc","accent":"#c4b5fd","sampleText":"","textAnimation":"fade-up","transition":"none","grade":"neutral","motion":"static","subtitlePosition":"bottom"}}',
-    "fontFamily yalnız şunlardan biri olabilir: Arial, Helvetica, sans-serif | Impact, Haettenschweiler, sans-serif | Georgia, serif | \"Courier New\", monospace | \"Segoe UI\", sans-serif | \"Trebuchet MS\", sans-serif",
-    "textAnimation: fade-up | pop | slide | typewriter",
-    "transition: none | flash | dip | zoom",
-    "grade: neutral | warm | cool | cinematic | vhs",
-    "motion: static | slow-zoom | drift | shake",
-    "subtitlePosition: bottom | center | top",
-    "analysis Türkçe olsun ve ortak tarzı anlatsın.",
-    `Kare notları: ${notes.join("; ")}`,
-    prompt.trim() ? `Kullanıcı notu: ${prompt.trim().slice(0, 2000)}` : "Kullanıcı notu yok.",
-  ].join("\n");
+async function setStage(id: string, stage: string): Promise<void> {
+  const current = await readSkillJob(id);
+  if (current?.status === "analyzing") await writeSkillJob({ ...current, stage });
+}
 
+type AgentResult = { status?: string; result?: string | null; error?: string | null; model?: { id: string } | null };
+
+async function runSkillAgent(directory: string, input: Record<string, unknown>): Promise<AgentResult> {
   const inputPath = path.join(directory, "agent-input.json");
   const outputPath = path.join(directory, "agent-output.json");
-  await fs.writeFile(
-    inputPath,
-    JSON.stringify({ instruction, claude: resolveClaudeCommand(), model: DEFAULT_CLAUDE_MODEL, effort: DEFAULT_EFFORT }),
-    "utf8",
-  );
-
+  await fs.writeFile(inputPath, JSON.stringify(input), "utf8");
   const exit = await runAgentProcess(inputPath, outputPath);
-  let output: { status?: string; result?: string | null; error?: string | null; model?: { id: string; params?: { id: string; value: string }[] } } | null = null;
-  try {
-    output = JSON.parse(await fs.readFile(outputPath, "utf8"));
-  } catch {
-    output = null;
+  const output = (await fs
+    .readFile(outputPath, "utf8")
+    .then((raw) => JSON.parse(raw) as AgentResult)
+    .catch(() => null)) ?? { status: "error", error: null };
+  if (!output.result || output.status !== "finished") {
+    throw new Error(output.error || (exit.code === 3221225477 ? "Model süreci çöktü. Analizi tekrar başlat." : "Analiz tamamlanamadı."));
+  }
+  return output;
+}
+
+async function analyze(id: string, options: SkillJobOptions): Promise<void> {
+  const { prompt, strict, mode } = options;
+  const directory = jobDirectory(id);
+  const detailed = mode === "detailed";
+  const listFiles = async (folder: string, extensions: Set<string>) =>
+    (await fs.readdir(path.join(directory, folder)).catch(() => [] as string[]))
+      .filter((name) => extensions.has(path.extname(name).toLowerCase()))
+      .sort()
+      .map((name) => path.join(directory, folder, name));
+  const videos = await listFiles("videos", VIDEO_EXTENSIONS);
+  const images = await listFiles("images", IMAGE_EXTENSIONS);
+
+  const research = await researchReferences({
+    videos,
+    images,
+    directory: path.join(directory, "research"),
+    mode,
+    onStage: (stage) => void setStage(id, stage),
+  });
+
+  let verify: VerifyWorkspace | null = null;
+  if (detailed && research.references[0]) {
+    await setStage(id, "Deneme için çalışma alanı hazırlanıyor");
+    verify = await prepareVerifyWorkspace(research.references[0], directory);
   }
 
-  const modelName = formatModelName(output?.model);
-  const withModel = await readSkillJob(id);
-  if (withModel && modelName) {
-    await writeSkillJob({ ...withModel, modelName });
-  }
-  if (!output?.result || output.status !== "finished") {
-    throw new Error(
-      output?.error ||
-        (exit.code === 3221225477
-          ? "Model süreci çöktü. Analizi tekrar başlat."
-          : "Analiz tamamlanamadı."),
-    );
-  }
+  await setStage(
+    id,
+    verify
+      ? "Claude kılavuzu yazıyor, deneme üretip referansla karşılaştırıyor (uzun sürebilir)"
+      : "Claude kareleri inceleyip kılavuzu yazıyor",
+  );
+  const instruction = buildSkillInstruction({ research, workDirectory: directory, prompt, strict, detailed, verify });
+  await fs.writeFile(path.join(directory, "INSTRUCTION.md"), instruction, "utf8");
+  const output = await runSkillAgent(directory, {
+    instruction,
+    claude: resolveClaudeCommand(),
+    model: options.model,
+    effort: options.effort,
+    cwd: directory,
+    tools: detailed ? ["Read", "Glob", "Grep", "Bash", "Write", "Edit"] : ["Read", "Glob", "Grep", "Bash"],
+    maxTurns: detailed ? 300 : 150,
+  });
 
-  const drafted = extractJson(output.result) as { name?: string; guide?: unknown; analysis?: unknown };
+  const modelName = modelLabel(output.model?.id);
+  await setStage(id, "Skill kaydediliyor");
+  const drafted = extractJson(output.result ?? "") as { name?: string; guide?: unknown; analysis?: unknown };
   const guide =
     typeof drafted.guide === "string" && drafted.guide.trim()
       ? drafted.guide
       : typeof drafted.analysis === "string"
         ? drafted.analysis
         : "";
+  const skillId = `${slugify(options.name)}-${id.slice(0, 8)}`;
+  const frames = await storeKeyFrames(skillId, research.keyFrames);
   const parsed = parseStyleSkillSpec({
     ...drafted,
     guide,
     strict,
-    name: skillName,
-    id: `${slugify(skillName)}-${id.slice(0, 8)}`,
+    name: options.name,
+    id: skillId,
+    frames,
+    analysisMode: mode,
+    verification: verify ? (drafted as { verification?: unknown }).verification : undefined,
   });
   if (!parsed) throw new Error("Model geçersiz bir skill döndürdü.");
   if (strict && !parsed.guide) throw new Error("Model bağlayıcı kılavuz yazmadı. Analizi tekrar başlat.");
@@ -268,6 +297,7 @@ async function analyze(id: string, prompt: string, skillName: string, strict: bo
   await writeSkillJob({
     ...current,
     status: "success",
+    stage: null,
     skill: parsed,
     modelName: modelName ?? current.modelName,
     error: null,
@@ -292,62 +322,85 @@ export function runAgentProcess(inputPath: string, outputPath: string): Promise<
   });
 }
 
-export async function startSkillJob(
-  files: File[],
-  prompt: string,
-  skillName: string,
-  strict: boolean,
-): Promise<SkillJobState> {
+export type SkillJobOptions = {
+  name: string;
+  prompt: string;
+  strict: boolean;
+  mode: AnalysisMode;
+  model: string;
+  effort: string;
+};
+
+async function saveUploads(files: File[], directory: string, allowed: Set<string>, maxBytes: number, label: string): Promise<void> {
+  if (files.length === 0) return;
+  await fs.mkdir(directory, { recursive: true });
+  for (const [index, file] of files.entries()) {
+    const extension = path.extname(file.name).toLowerCase();
+    if (!allowed.has(extension)) throw new Error(`Desteklenmeyen dosya: ${file.name}`);
+    if (file.size > maxBytes) throw new Error(`${label} ${Math.round(maxBytes / 1024 / 1024)} MB sınırını aşıyor: ${file.name}`);
+    await fs.writeFile(path.join(directory, `${String(index + 1).padStart(2, "0")}${extension}`), Buffer.from(await file.arrayBuffer()));
+  }
+}
+
+export async function startSkillJob(input: {
+  videos: File[];
+  images: File[];
+  prompt: string;
+  name: string;
+  strict: boolean;
+  mode: AnalysisMode;
+  model?: string | null;
+  effort?: string | null;
+}): Promise<SkillJobState> {
   const auth = await claudeAuthReady();
-  const name = skillName.trim().slice(0, 60);
+  const name = input.name.trim().slice(0, 60);
+  const detailed = input.mode === "detailed";
+  // Ekran görüntüsü ve model seçimi detaylı analize özeldir.
+  const images = detailed ? input.images : [];
   if (!auth.ready) {
     throw new Error(auth.error ?? "Claude Code hazır değil. Önce \"Claude ile bağlan\" butonunu kullan.");
   }
   if (!name) throw new Error("Skill adı gerekli.");
-  if (files.length === 0) throw new Error("En az bir video yükle.");
-  if (files.length > MAX_VIDEOS) throw new Error(`En fazla ${MAX_VIDEOS} video yüklenebilir.`);
+  if (input.videos.length === 0 && images.length === 0) {
+    throw new Error(detailed ? "En az bir video ya da ekran görüntüsü yükle." : "En az bir video yükle.");
+  }
+  if (input.videos.length > MAX_VIDEOS) throw new Error(`En fazla ${MAX_VIDEOS} video yüklenebilir.`);
+  if (images.length > MAX_IMAGES) throw new Error(`En fazla ${MAX_IMAGES} ekran görüntüsü yüklenebilir.`);
   if (activeJobId) {
     const current = await readSkillJob(activeJobId);
     if (current?.status === "analyzing") throw new Error("Başka bir analiz sürüyor.");
     activeJobId = null;
   }
 
-  const id = randomUUID();
-  const videoDirectory = path.join(jobDirectory(id), "videos");
-  await fs.mkdir(videoDirectory, { recursive: true });
+  const model = detailed && input.model && CLAUDE_MODELS.some((item) => item.id === input.model) ? input.model : DEFAULT_CLAUDE_MODEL;
+  const effort = detailed && isEffortLevel(input.effort) ? input.effort : DEFAULT_EFFORT;
 
-  for (const [index, file] of files.entries()) {
-    const extension = path.extname(file.name).toLowerCase();
-    if (!VIDEO_EXTENSIONS.has(extension)) throw new Error("Yalnızca mp4, webm, mov veya mkv yükle.");
-    if (file.size > MAX_BYTES) throw new Error("Bir video 150 MB sınırını aşıyor.");
-    const bytes = Buffer.from(await file.arrayBuffer());
-    await fs.writeFile(path.join(videoDirectory, `${index + 1}${extension}`), bytes);
-  }
+  const id = randomUUID();
+  await saveUploads(input.videos, path.join(jobDirectory(id), "videos"), VIDEO_EXTENSIONS, MAX_BYTES, "Video");
+  await saveUploads(images, path.join(jobDirectory(id), "images"), IMAGE_EXTENSIONS, MAX_IMAGE_BYTES, "Görsel");
 
   const job: SkillJobState = {
     id,
     status: "analyzing",
+    mode: input.mode,
+    stage: "Dosyalar hazırlanıyor",
     error: null,
     skill: null,
-    modelName: null,
+    modelName: modelLabel(model),
     startedAt: new Date().toISOString(),
     finishedAt: null,
   };
   await writeSkillJob(job);
   activeJobId = id;
 
-  void analyze(id, prompt, name, strict).catch(async (error: unknown) => {
+  void analyze(id, { name, prompt: input.prompt, strict: input.strict, mode: input.mode, model, effort }).catch(async (error: unknown) => {
     const message = errorMessage(error, "Analiz başarısız.");
     const current = await readSkillJob(id);
     if (!current || current.status !== "analyzing") return;
-    await writeSkillJob({
-      ...current,
-      status: "error",
-      error: message,
-      finishedAt: new Date().toISOString(),
-    });
+    await writeSkillJob({ ...current, status: "error", stage: null, error: message, finishedAt: new Date().toISOString() });
     if (activeJobId === id) activeJobId = null;
   });
 
   return job;
 }
+

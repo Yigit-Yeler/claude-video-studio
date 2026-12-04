@@ -159,6 +159,8 @@ type BriefInput = {
   assets: string[];
   sfx: SfxClip[];
   cut: boolean;
+  /** Stil skill'lerinin referans kareleri bölümü (yoksa boş). */
+  skillFrames: string;
 };
 
 type SfxClip = { name: string; category: string; seconds: number | null; selected: boolean };
@@ -271,7 +273,36 @@ function describeReferences(references: ReferenceClip[], strict: boolean): strin
   return `- Referans video${references.length > 1 ? "lar" : ""}. **Çıktıya koyma**; sadece tarzını incele ve taklit et:\n${lines.join("\n")}`;
 }
 
-function buildBrief({ props, frames, outroFrames, sources, references, music, musicSeconds, assets, sfx, cut }: BriefInput): string {
+
+/**
+ * Seçilen stil skill'lerinin saklanan referans karelerini çalışma alanına kopyalar ve brief'e eklenecek bölümü döndürür.
+ * Ajan yalnızca yazılı kılavuza değil, taklit edilen tarzın gerçek görüntüsüne de bakar.
+ */
+async function copySkillFrames(workspace: string, skills: StyleSkillSpec[]): Promise<string> {
+  const lines: string[] = [];
+  for (const skill of skills) {
+    if (!skill.frames?.length) continue;
+    const target = path.join(workspace, "analysis", "style-frames", skill.id);
+    await fs.mkdir(target, { recursive: true });
+    for (const name of skill.frames) {
+      const copied = await fs
+        .copyFile(path.join(REPO, "data", "generated-skills", skill.id, name), path.join(target, name))
+        .then(() => true)
+        .catch(() => false);
+      if (copied) lines.push(`- \`analysis/style-frames/${skill.id}/${name}\` (${skill.name})`);
+    }
+  }
+  if (lines.length === 0) return "";
+  return `
+## Stil skill'inin referans kareleri
+
+Bu kareler, seçilen stil skill'inin taklit ettiği videodan alındı. **Kodlamaya başlamadan önce hepsini Read ile aç.** Altyazının yazı tipi, boyutu, dış çizgisi, rengi ve konumu; grafiklerin, kartların ve renk filtresinin görünümü bu karelerdekiyle aynı olmalı. Bitirince \`still\` ile aldığın karelerle bunları yan yana karşılaştır, farkları düzelt.
+
+${lines.join("\n")}
+`;
+}
+
+function buildBrief({ props, frames, outroFrames, sources, references, music, musicSeconds, assets, sfx, cut, skillFrames }: BriefInput): string {
   const vt = `node "${slash(TOOLS)}"`;
   const tsc = `node "${slash(path.join(REPO, "node_modules", "typescript", "bin", "tsc"))}" -p tsconfig.json`;
   const seconds = frames / props.fps;
@@ -344,7 +375,7 @@ ${music ? `- Arka plan müziği: \`staticFile("${music}")\` (${(musicSeconds ?? 
   - Seviye değişimleri 8–12 karelik yumuşak rampalarla olur; ani zıplama yok. \`<Audio volume={(f) => ...} />\` ile transkriptin kelime zamanlarından hesapla. Müzik hiçbir zaman \`openVolume\`'u aşmaz (kullanıcının panel ayarı ${props.musicVolume} üst sınırdır) ve konuşmayı asla bastırmaz.` : "- Arka plan müziği yok. Müzik sentezlemeye çalışma."}
 ${assets.length ? `- Kullanıcının yüklediği görseller (ekran görüntüsü, logo vb.). Her birini Read ile aç, ne olduklarını anla ve videoda anlamlı yerlerde kullan:\n${assets.map((name) => `  - \`staticFile("${name}")\``).join("\n")}` : "- Yüklenmiş görsel yok. Gereken her görseli (arayüz, ikon, logo benzeri şekil, grafik) SVG/CSS ile kodla çiz."}
 ${props.sfxMode === "off" ? "- Ses efektleri: kapalı. Ses efekti ekleme.\n" : props.sfxMode === "library" && sfx.length ? "- Kullanıcının ses efekti kütüphanesi `public/sfx-library/` altına kopyalandı (ayrıntı: Ses efektleri bölümü).\n" : ""}${extras.join("\n")}
-${guides.length ? `\n## Zorunlu stil kılavuzu\n\nBu bölüm bağlayıcıdır. Aşağıdaki genel iş akışıyla çeliştiği her yerde kılavuz geçerlidir. Ölçüler 1080x1920 içindir; farklı çözünürlükte \`width / 1080\` ile ölçekle.\n\n${guides.join("\n\n")}\n` : ""}${styleNotes.length ? `\n## Kullanıcının seçtiği stil notları\n\nBu notlar esinlenme içindir, bağlayıcı değildir. Beğendiğin fikirleri al, kendi yorumunla birleştir.\n\n${styleNotes.join("\n\n")}\n` : ""}
+${guides.length ? `\n## Zorunlu stil kılavuzu\n\nBu bölüm bağlayıcıdır. Aşağıdaki genel iş akışıyla çeliştiği her yerde kılavuz geçerlidir. Ölçüler 1080x1920 içindir; farklı çözünürlükte \`width / 1080\` ile ölçekle.\n\n${guides.join("\n\n")}\n` : ""}${styleNotes.length ? `\n## Kullanıcının seçtiği stil notları\n\nBu notlar esinlenme içindir, bağlayıcı değildir. Beğendiğin fikirleri al, kendi yorumunla birleştir.\n\n${styleNotes.join("\n\n")}\n` : ""}${skillFrames}
 ## Araçlar
 
 Hepsini bu klasörden (cwd) çalıştır:
@@ -531,7 +562,8 @@ export async function prepareWorkspace(jobId: string, props: StudioInputProps): 
   await fs.writeFile(path.join(workspace, "src", "Root.tsx"), rootSource(props, frames), "utf8");
   await fs.writeFile(path.join(workspace, "src", "Video.tsx"), placeholderVideo(sources), "utf8");
 
-  const brief = buildBrief({ props, frames, outroFrames, sources, references, music, musicSeconds, assets, sfx, cut });
+  const skillFrames = await copySkillFrames(workspace, props.styleSkills);
+  const brief = buildBrief({ props, frames, outroFrames, sources, references, music, musicSeconds, assets, sfx, cut, skillFrames });
   await fs.writeFile(path.join(workspace, "BRIEF.md"), brief, "utf8");
 
   const prompt = `${brief}\n\n---\nBu talimat \`BRIEF.md\` dosyasında da duruyor; uzun çalışmada gerekirse tekrar oku. Şimdi başla.`;
@@ -648,7 +680,8 @@ async function prepareMusicWorkspace(jobId: string, props: StudioInputProps, ski
     "utf8",
   );
 
-  const brief = buildMusicBrief({ props, skill, frames, segmentStart, segmentDuration, musicInfo, beats, materials, assets });
+  const skillFrames = await copySkillFrames(workspace, [skill]);
+  const brief = buildMusicBrief({ props, skill, frames, segmentStart, segmentDuration, musicInfo, beats, materials, assets, skillFrames });
   await fs.writeFile(path.join(workspace, "BRIEF.md"), brief, "utf8");
   return {
     workspace,
@@ -669,8 +702,9 @@ function buildMusicBrief(input: {
   beats: BeatsFile | null;
   materials: { file: string; name: string; info: MediaProbe }[];
   assets: string[];
+  skillFrames: string;
 }): string {
-  const { props, skill, frames, segmentStart, segmentDuration, beats, materials, assets } = input;
+  const { props, skill, frames, segmentStart, segmentDuration, beats, materials, assets, skillFrames } = input;
   const vt = `node "${slash(TOOLS)}"`;
   const tsc = `node "${slash(path.join(REPO, "node_modules", "typescript", "bin", "tsc"))}" -p tsconfig.json`;
   const materialLines = materials
@@ -711,7 +745,7 @@ Bu bölüm bağlayıcıdır. Ölçüler 1080x1920 içindir; farklı çözünürl
 ### ${skill.name}
 
 ${skill.guide}
-
+${skillFrames}
 ## Araçlar
 
 Hepsini bu klasörden (cwd) çalıştır:

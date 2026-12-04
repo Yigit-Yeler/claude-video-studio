@@ -13,6 +13,7 @@ import { fetchClaudeAuth, type ClaudeAuthState } from "@/lib/client/claude-auth"
 import { generateSkill, type SkillJob, type SkillRequest } from "@/lib/client/skills";
 import { errorMessage } from "@/lib/errors";
 import { SkillForm } from "./SkillForm";
+import { SkillProgress } from "./SkillProgress";
 import { SkillResult } from "./SkillResult";
 
 const NOTIFICATION_ID = "skill-job";
@@ -27,6 +28,7 @@ export function SkillCreator() {
   const [analyzing, setAnalyzing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<SkillJob | null>(null);
+  const [progress, setProgress] = useState<SkillJob | null>(null);
   const login = useClaudeLogin({ onConnected: (state) => auth.setData(() => state), onError: setError });
 
   const ready = auth.data?.ready === true;
@@ -34,10 +36,11 @@ export function SkillCreator() {
   async function createSkill(request: SkillRequest) {
     setError(null);
     setResult(null);
+    setProgress(null);
     setAnalyzing(true);
-    notifications.show({ id: NOTIFICATION_ID, loading: true, title: "Skill", message: "Videolar inceleniyor.", autoClose: false, withCloseButton: false });
+    notifications.show({ id: NOTIFICATION_ID, loading: true, title: "Skill", message: "Referanslar inceleniyor.", autoClose: false, withCloseButton: false });
     try {
-      const finished = await generateSkill(request);
+      const finished = await generateSkill(request, setProgress);
       setResult(finished);
       const name = finished.skill?.name;
       notifications.update({
@@ -61,6 +64,7 @@ export function SkillCreator() {
       });
     } finally {
       setAnalyzing(false);
+      setProgress(null);
     }
   }
 
@@ -101,6 +105,7 @@ export function SkillCreator() {
 
       <SkillForm canSubmit={ready} busy={analyzing || login.connecting} onSubmit={(request) => void createSkill(request)} />
 
+      {analyzing && progress ? <SkillProgress job={progress} /> : null}
       <ErrorAlert title="Analiz hatası" message={error} />
       {result?.skill ? <SkillResult skill={result.skill} modelName={result.modelName} /> : null}
     </Stack>

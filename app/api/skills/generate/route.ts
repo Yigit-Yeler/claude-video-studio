@@ -4,14 +4,23 @@ import { readSkillJob, startSkillJob } from "@/lib/skill-author";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+const files = (form: FormData, field: string) => form.getAll(field).filter((item): item is File => item instanceof File);
+const text = (form: FormData, field: string) => String(form.get(field) ?? "");
+
+// Form alanları: name, prompt, strict, mode (standard | detailed), model, effort, videos[], images[]
 export async function POST(request: Request) {
   try {
     const form = await request.formData();
-    const prompt = String(form.get("prompt") ?? "");
-    const skillName = String(form.get("name") ?? "");
-    const strict = form.get("strict") !== "false";
-    const videos = form.getAll("videos").filter((item): item is File => item instanceof File);
-    const job = await startSkillJob(videos, prompt, skillName, strict);
+    const job = await startSkillJob({
+      videos: files(form, "videos"),
+      images: files(form, "images"),
+      prompt: text(form, "prompt"),
+      name: text(form, "name"),
+      strict: form.get("strict") !== "false",
+      mode: form.get("mode") === "detailed" ? "detailed" : "standard",
+      model: text(form, "model") || null,
+      effort: text(form, "effort") || null,
+    });
     return Response.json(job);
   } catch (error) {
     const message = errorMessage(error, "Analiz başlatılamadı.");

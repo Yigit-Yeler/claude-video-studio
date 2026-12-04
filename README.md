@@ -217,10 +217,26 @@ Videoların üretildiği ana sayfa. Kaynak videolarını seçersin, ne istediği
 Projenin en önemli özelliği. **Başkasının video tarzını kopyalamak için:**
 
 1. Tarzını beğendiğin 2–3 videoyu indir. Aynı tarzda olmaları önemli.
-2. **Videoları seç** ile yükle (en fazla 8 video, her biri en fazla 150 MB).
-3. Skill'e bir isim ver. İstersen **Prompt** kutusuna ekstra kurallar yaz ("altyazı hep altta olsun" gibi).
-4. **Tarzı çıkar ve skill yaz**'a bas. Claude kareleri inceler ve tarzı tarif eden bir skill yazar.
-5. Skill artık Video Stüdyosu'nda seçilebilir. Kendi videolarını o tarzda üret!
+2. **Analiz türünü** seç (aşağıdaki tabloya bak).
+3. **Videoları seç** ile yükle (en fazla 8 video, her biri en fazla 150 MB). Detaylı analizde ekran görüntüsü de ekleyebilirsin.
+4. Skill'e bir isim ver. İstersen **Prompt** kutusuna ekstra kurallar yaz ("altyazı hep altta olsun" gibi).
+5. Analizi başlat. Sayfada o anki adımı ve geçen süreyi görürsün.
+6. Skill artık Video Stüdyosu'nda seçilebilir. Kendi videolarını o tarzda üret!
+
+| | Normal analiz | Detaylı analiz |
+| --- | --- | --- |
+| Tahmini benzerlik | %80–85 | %90 ve üzeri hedef |
+| Süre | ~3–8 dakika | ~15–40 dakika, aboneliğinden daha çok harcar |
+| Sahne kesmelerini bulup her kesmeyi kare kare inceler | ✅ | ✅ |
+| Animasyonları ardışık karelerle çözer, renkleri piksel piksel ölçer | ✅ | ✅ |
+| Konuşmayı kelime zamanlarıyla yazıya döker, altyazı zamanlamasını ölçer | ✅ | ✅ |
+| Temsilci kareleri skill'le saklar; video üretilirken ajan bunlara bakar | ✅ | ✅ |
+| Kılavuzla deneme üretir, referansla karşılaştırır, farkları düzeltir (3 tura kadar) | — | ✅ |
+| Ekran görüntüsü yükleme | — | ✅ |
+| Analiz modelini ve eforu seçme | — | ✅ |
+| Altyazı için en yakın Google Fonts yazı tipini belirleme | — | ✅ |
+
+Detaylı analiz bitince, deneme ile referans arasındaki benzerlik puanını ve kalan farkları sonuç kartında gösterir.
 
 > [!TIP]
 > **"Video üretilirken bu skill'e tamamen bağlı kalınsın"** açıkken ajan sadece skill'deki tarzı kullanır.
@@ -625,10 +641,26 @@ and press **Ajanı başlat** (Start agent). Watch what the agent does live on th
 The most important feature of the project. **To copy someone else's video style:**
 
 1. Download 2–3 videos whose style you like. They should share the same style.
-2. Upload them with **Videoları seç** (Select videos): up to 8 videos, 150 MB each.
-3. Give the skill a name. Optionally, add extra rules in the **Prompt** box (e.g. "captions always at the bottom").
-4. Press **Tarzı çıkar ve skill yaz** (Extract style and write skill). Claude studies the frames and writes a skill that describes the style.
-5. The skill can now be picked in the Video Studio. Make your own videos in that style!
+2. Choose the **Analiz türü** (Analysis type); see the table below.
+3. Upload them with **Videoları seç** (Select videos): up to 8 videos, 150 MB each. Detailed analysis also accepts screenshots.
+4. Give the skill a name. Optionally, add extra rules in the **Prompt** box (e.g. "captions always at the bottom").
+5. Start the analysis. The page shows the current step and the elapsed time.
+6. The skill can now be picked in the Video Studio. Make your own videos in that style!
+
+| | Normal analysis | Detailed analysis |
+| --- | --- | --- |
+| Estimated similarity | 80–85% | Aims for 90%+ |
+| Duration | ~3–8 minutes | ~15–40 minutes, uses more of your subscription |
+| Finds scene cuts and inspects every cut frame by frame | ✅ | ✅ |
+| Decodes animations from consecutive frames, measures colors pixel by pixel | ✅ | ✅ |
+| Transcribes speech with word timings, measures caption timing | ✅ | ✅ |
+| Saves key frames with the skill; the agent looks at them while making videos | ✅ | ✅ |
+| Builds a test with the guide, compares it to the reference, fixes the differences (up to 3 rounds) | — | ✅ |
+| Screenshot uploads | — | ✅ |
+| Choose the analysis model and effort | — | ✅ |
+| Picks the closest Google Fonts typeface for captions | — | ✅ |
+
+When a detailed analysis finishes, the result card shows the similarity score between the test and the reference, plus the remaining differences.
 
 > [!TIP]
 > When **"Video üretilirken bu skill'e tamamen bağlı kalınsın"** (Stick strictly to this skill when making videos) is on,
