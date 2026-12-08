@@ -69,7 +69,8 @@ export function useStudioSettings(sources: MediaItem[]) {
     const { settings } = template;
     const wanted = new Set(settings.styleSkills.map((skill) => skill.id));
 
-    setForm((current) => ({ ...current, ...toForm(settings) }));
+    // Eski kayıtlarda olmayan alanlar boş listeyle tamamlanır.
+    setForm((current) => ({ ...current, ...toForm(settings), brollVideos: settings.brollVideos ?? [] }));
     models.pickForSession({ model: isClaudeModel(settings.model) ? settings.model : undefined, effort: settings.effort });
     setStoredSfx({ sfxMode: settings.sfxMode, sfxSelection: settings.sfxSelection });
     setAppliedStyles(Object.fromEntries(skills.map((skill) => [skill.id, wanted.has(skill.id)])));

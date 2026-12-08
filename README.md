@@ -206,6 +206,7 @@ Videoların üretildiği ana sayfa. Kaynak videolarını seçersin, ne istediği
 - **Ajana ne istediğini anlat:** Tarz, tempo, vurgular. Konuşmanın doğru metnini (script) yazarsan altyazılar ona göre düzeltilir. 🎤 butonuyla sesli de yazdırabilirsin.
 - **Model / Efor:** Opus en iyi sonucu verir. Haiku daha hızlıdır ve aboneliğinden daha az harcar.
 - **Kaynak görsel:** Videoda gösterilmesini istediğin ekran görüntüsü, logo ve ikonlar.
+- **B-roll videolar:** Ekran kaydı, site/ürün tanıtımı gibi ek görüntüler. Ajan her birinin ne gösterdiğini anlar ve konuşmada ilgili yer gelince üstüne koyar. Hepsi kullanılır; 10 dakikalık kaynak sınırına sayılmaz.
 - **Referans videolar:** Tarzı taklit edilecek örnekler. Çıktıya konmaz, sadece incelenir.
 - **Arka plan müziği / Ses efektleri:** Kendi kütüphanenden seçilir (aşağıya bak).
 - **Çözünürlük, kare hızı, kalite:** Varsayılan 1080×1920 (dikey), 30 fps.
@@ -269,7 +270,7 @@ açıklama, başlık, hashtag, kapak yazısı ve ilk yorum. Tek tuşla kopyalars
 
 ![Medya Kütüphanesi](docs/screenshots/media.png)
 
-Yüklediğin kaynak ve referans videoların listesi. Videoları doğrudan klasöre kopyalayıp **Yenile**'ye de basabilirsin.
+Yüklediğin kaynak, B-roll ve referans videoların listesi. Videoları doğrudan klasöre kopyalayıp **Yenile**'ye de basabilirsin.
 
 ---
 
@@ -397,6 +398,7 @@ data/
   render-history/         Üretilen videoların kayıtları (otomatik)
 public/media/
   sources/                Kaynak videoların
+  broll/                  B-roll videoların (ekran kaydı, ürün çekimi)
   references/             Referans videoların
   assets/                 Görseller (ekran görüntüsü, logo)
   music/                  Müziklerin
@@ -630,6 +632,7 @@ and press **Ajanı başlat** (Start agent). Watch what the agent does live on th
 - **Ajana ne istediğini anlat (Tell the agent what you want):** Style, pacing, highlights. If you write the exact script of the speech, captions are corrected to match it. You can also dictate with the 🎤 button.
 - **Model / Efor (Model / Effort):** Opus gives the best results. Haiku is faster and uses less of your subscription.
 - **Kaynak görsel (Source images):** Screenshots, logos and icons you want shown in the video.
+- **B-roll videolar (B-roll videos):** Extra footage such as screen recordings or site/product demos. The agent works out what each one shows and places it over the matching part of the talk. Every B-roll is used, and B-roll does not count toward the 10-minute source limit.
 - **Referans videolar (Reference videos):** Examples whose style is imitated. They're only studied, never put in the output.
 - **Arka plan müziği / Ses efektleri (Background music / Sound effects):** Chosen from your own library (see below).
 - **Çözünürlük, kare hızı, kalite (Resolution, frame rate, quality):** Default is 1080×1920 (vertical), 30 fps.
@@ -693,7 +696,7 @@ description, title, hashtags, cover text and first comment. Copy it with one cli
 
 ![Media Library](docs/screenshots/media.png)
 
-A list of the source and reference videos you've uploaded. You can also copy videos straight into the folders and press **Yenile** (Refresh).
+A list of the source, B-roll and reference videos you've uploaded. You can also copy videos straight into the folders and press **Yenile** (Refresh).
 
 ---
 
@@ -821,6 +824,7 @@ data/
   render-history/         Records of rendered videos (automatic)
 public/media/
   sources/                Your source videos
+  broll/                  Your B-roll videos (screen recordings, product shots)
   references/             Your reference videos
   assets/                 Images (screenshots, logos)
   music/                  Your music

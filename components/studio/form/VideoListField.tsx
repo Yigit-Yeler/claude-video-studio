@@ -22,12 +22,14 @@ type VideoListFieldProps = {
   required?: boolean;
   /** Yükleme butonunun yanında gösterilir (ör. toplam süre). */
   aside?: ReactNode;
+  /** En fazla seçilebilecek video sayısı (varsayılan MAX_VIDEOS). */
+  max?: number;
 };
 
 /** Kütüphaneden çoklu video seçimi ve bilgisayardan video yükleme. */
-export function VideoListField({ kind, label, description, uploadLabel, nothingFoundMessage, items, value, onChange, onUploaded, required, aside }: VideoListFieldProps) {
+export function VideoListField({ kind, label, description, uploadLabel, nothingFoundMessage, items, value, onChange, onUploaded, required, aside, max = MAX_VIDEOS }: VideoListFieldProps) {
   const upload = useAsyncTask(async (files: File[]) => {
-    for (const file of files.slice(0, MAX_VIDEOS)) onUploaded(await uploadVideo(kind, file));
+    for (const file of files.slice(0, max)) onUploaded(await uploadVideo(kind, file));
   }, "Video yüklenemedi");
 
   const button = (
@@ -44,7 +46,7 @@ export function VideoListField({ kind, label, description, uploadLabel, nothingF
         placeholder={value.length ? undefined : "Seç veya bilgisayardan yükle"}
         data={toSelectOptions(items)}
         value={value}
-        onChange={(next) => onChange(next.slice(0, MAX_VIDEOS))}
+        onChange={(next) => onChange(next.slice(0, max))}
         searchable
         clearable
         nothingFoundMessage={nothingFoundMessage}

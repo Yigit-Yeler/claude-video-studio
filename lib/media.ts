@@ -164,16 +164,18 @@ export function safeSfxFilename(original: string): string {
 export async function listMedia(): Promise<{
   sources: MediaItem[];
   references: MediaItem[];
+  broll: MediaItem[];
   music: MediaItem[];
   assets: MediaItem[];
 }> {
-  const [sources, references, music, assets] = await Promise.all([
+  const [sources, references, broll, music, assets] = await Promise.all([
     listKind("sources"),
     listKind("references"),
+    listKind("broll"),
     listMusic(),
     listAssets(),
   ]);
-  return { sources, references, music, assets };
+  return { sources, references, broll, music, assets };
 }
 
 export function safeAudioFilename(original: string): string {

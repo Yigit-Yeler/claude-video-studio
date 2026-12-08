@@ -11,13 +11,14 @@ import type { MediaItem } from "@/lib/media-types";
 import { MediaGrid } from "./MediaGrid";
 import { MediaTable } from "./MediaTable";
 
-type Filter = "all" | "sources" | "references";
+type Filter = "all" | "sources" | "broll" | "references";
 type Layout = "grid" | "table";
-type MediaResponse = { sources: MediaItem[]; references: MediaItem[] };
+type MediaResponse = { sources: MediaItem[]; references: MediaItem[]; broll?: MediaItem[] };
 
 const FILTERS = [
   { label: "Tümü", value: "all" },
   { label: "Kaynak", value: "sources" },
+  { label: "B-roll", value: "broll" },
   { label: "Referans", value: "references" },
 ];
 
@@ -31,14 +32,14 @@ export function MediaLibrary() {
   const [layout, setLayout] = useState<Layout>("grid");
   const media = useQuery<MediaResponse>("/api/media", { fallbackError: "Medya listesi alınamadı." });
 
-  const items = media.data ? [...media.data.sources, ...media.data.references] : [];
+  const items = media.data ? [...media.data.sources, ...(media.data.broll ?? []), ...media.data.references] : [];
   const visible = items.filter((item) => filter === "all" || item.kind === filter);
 
   return (
     <Stack gap="lg">
       <PageHeader
         title="Medya Kütüphanesi"
-        description="Kaynaklar public/media/sources, referanslar public/media/references altında."
+        description="Kaynaklar public/media/sources, B-roll videolar public/media/broll, referanslar public/media/references altında."
         actions={
           <Button leftSection={<IconRefresh size={16} />} variant="light" onClick={media.refetch}>
             Yenile
@@ -60,7 +61,7 @@ export function MediaLibrary() {
         </Center>
       ) : visible.length === 0 ? (
         <Alert color="violet" title="Henüz video yok">
-          mp4, webm, mov veya mkv dosyalarını public/media/sources ve public/media/references klasörlerine koyup Yenile&apos;ye bas.
+          mp4, webm, mov veya mkv dosyalarını public/media/sources, public/media/broll ve public/media/references klasörlerine koyup Yenile&apos;ye bas.
         </Alert>
       ) : layout === "grid" ? (
         <MediaGrid items={visible} />

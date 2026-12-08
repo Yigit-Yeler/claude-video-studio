@@ -65,6 +65,8 @@ export type StudioInputProps = {
   sfxSelection: string[];
   prompt: string;
   assetImages: string[];
+  /** Videoda kullanılacak ek videolar (B-roll: ekran kaydı, ürün çekimi vb.). Kesilmez; ajan uygun anlarda üstüne koyar. */
+  brollVideos: string[];
   /** Kullanıcının animasyon istediği aralıklar (zaman çizelgesi editörü). */
   animationRanges: TimeRange[];
   /** Görsellerin gösterileceği aralıklar (zaman çizelgesi editörü). */
@@ -106,6 +108,7 @@ export const defaultInputProps: StudioInputProps = {
   sfxSelection: [],
   prompt: "",
   assetImages: [],
+  brollVideos: [],
   animationRanges: [],
   assetRanges: [],
   model: null,
@@ -116,10 +119,12 @@ const MEDIA_PATH = /^(sources|references)\/[^/\\]+\.(mp4|webm|mov|mkv)$/i;
 const MUSIC_PATH = /^music\/[^/\\]+\.(mp3|wav|m4a|aac|ogg)$/i;
 const SFX_PATH = /^sfx\/([^/\\]+\/)?[^/\\]+\.(mp3|wav|m4a|aac|ogg|flac)$/i;
 const ASSET_PATH = /^assets\/[^/\\]+\.(png|jpe?g|webp|gif)$/i;
+const BROLL_PATH = /^broll\/[^/\\]+\.(mp4|webm|mov|mkv)$/i;
 export const MAX_SOURCE_SECONDS = 600;
 // Kaynak ve referans videoların ayrı ayrı en fazla sayısı.
 export const MAX_VIDEOS = 30;
 export const MAX_ASSET_IMAGES = 30;
+export const MAX_BROLL_VIDEOS = 15;
 
 export function durationInFrames(seconds: number, fps: number): number {
   return Math.max(1, Math.round(seconds * fps));
@@ -139,6 +144,14 @@ function readVideoPaths(value: unknown): string[] {
     if (!paths.includes(item)) paths.push(item);
   }
   return paths.slice(0, MAX_VIDEOS);
+}
+
+function readBrollPaths(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const paths = value.filter(
+    (item): item is string => typeof item === "string" && !item.includes("..") && BROLL_PATH.test(item),
+  );
+  return [...new Set(paths)].slice(0, MAX_BROLL_VIDEOS);
 }
 
 function readMusicPath(value: unknown): string | null {
@@ -295,6 +308,7 @@ export function parseStudioInput(value: unknown): StudioInputProps {
     sfxSelection: readSfxMode(raw.sfxMode, raw.soundEffects) === "library" ? readSfxSelection(raw.sfxSelection) : [],
     prompt: readPrompt(raw.prompt),
     assetImages,
+    brollVideos: readBrollPaths(raw.brollVideos),
     animationRanges: readAnimationRanges(raw.animationRanges),
     assetRanges: readAssetRanges(raw.assetRanges, assetImages),
     model: readModel(raw.model),

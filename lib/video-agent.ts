@@ -147,6 +147,7 @@ const WORKSPACE_TSCONFIG = {
 
 type SourceClip = { name: string; info: MediaProbe; from: number; frames: number };
 type ReferenceClip = { name: string; info: MediaProbe };
+type BrollClip = { name: string; info: MediaProbe };
 
 type BriefInput = {
   props: StudioInputProps;
@@ -157,6 +158,7 @@ type BriefInput = {
   music: string | null;
   musicSeconds: number | null;
   assets: string[];
+  broll: BrollClip[];
   sfx: SfxClip[];
   cut: boolean;
   /** Stil skill'lerinin referans kareleri bölümü (yoksa boş). */
@@ -216,7 +218,25 @@ function describeSources(sources: SourceClip[], fps: number): string {
 
 function describeCutSources(sources: SourceClip[]): string {
   const lines = sources.map((clip, index) => `  ${index + 1}. \`public/${clip.name}\` — ${describeProbe(clip.info)}`);
-  return `- Ham kaynak video${sources.length > 1 ? "lar (bu sırayla)" : ""}:\n${lines.join("\n")}\n  **Bu skill'de kaynak kurgulanır** (bkz. İş akışı → Kurgu). Kompozisyonda ham kaynağı kullanma; görüntü ve ses yalnızca kurgudan çıkan \`staticFile("cut.mp4")\` dosyasından gelir.`;
+  return `- Ham kaynak video${sources.length > 1 ? "lar (bu sırayla)" : ""}:\n${lines.join("\n")}\n  **Bu skill'de kaynak kurgulanır** (bkz. İş akışı → Kurgu). Kompozisyonda ham kaynağı kullanma; konuşan kişinin görüntüsü ve sesi yalnızca kurgudan çıkan \`staticFile("cut.mp4")\` dosyasından gelir (B-roll videolar varsa onlar ayrıca üstüne konur).`;
+}
+
+function brollName(relativePath: string): string {
+  return `broll/${path.basename(relativePath)}`;
+}
+
+function describeBroll(broll: BrollClip[], cut: boolean, landscapeOutput: boolean): string {
+  if (broll.length === 0) return "";
+  const lines = broll.map((clip) => `  - \`staticFile("${clip.name}")\` — ${describeProbe(clip.info)}`);
+  return `- **B-roll videolar** (kullanıcının yüklediği ek görüntüler: ekran kaydı, site/proje tanıtımı, ürün çekimi vb.). Bunlar konuşma kaynağı değil, konuşmanın **üstüne/arasına konacak malzemedir**; zaman çizelgesinde değiller${cut ? ", `cutplan`/`cut`'a verilmezler" : ""}. Kullanıcı bunları videoda kullanılsın diye yükledi: **her biri en az bir kez videoda görünür**, "uygun yer bulamadım" diye atlanmaz.
+${lines.join("\n")}
+  - **Anla:** her birine \`grid --count 24 --cols 6\` ile bak, önemli yerlere \`--from/--to\` ile yakınlaş; sesinde konuşma varsa \`transcribe\` et. Ne gösterdiğini (hangi ekran, hangi özellik, hangi saniyede ne oluyor) zaman damgalarıyla \`analysis/broll.md\`'ye yaz.
+  - **Eşle:** ${cut ? "kurgudan sonra, `cut-transcript.json`" : "transkript"} ile karşılaştır: konuşmada B-roll'un konusu (site, proje, özellik, ekran, ürün) geçtiği her yer için B-roll'un **o şeyi gösteren kesitini** seç. Her eşleşmeyi (çıktı kare aralığı → cümle → B-roll dosyası + kaynak saniyesi → yerleşim) \`analysis/broll.md\`'ye yaz. Doğrudan bahis yoksa konuya en yakın anlatımı seç.
+  - **Kullan:** \`<Sequence from={kare} durationInFrames={n}><OffthreadVideo src={staticFile("broll/...")} trimBefore={kaynakKaresi} muted /></Sequence>\`. Konuşma sesi kesintisiz devam eder; B-roll sessizdir (kullanıcı B-roll sesini istemedikçe). Uzun bir kayıttan yalnızca ilgili kesitleri al (genelde 2–8 sn; anlatım sürüyorsa daha uzun olabilir); gerekirse birden fazla kesit, ölü/bekleme anları için \`playbackRate\` ≤ 2. B-roll bitip kaynak kare yetmezse son kareyi dondurma, daha kısa tut.
+  - **Yerleşim:** ${landscapeOutput ? "B-roll tam ekran ya da konuşan kişinin yanında bölünmüş ekran." : "kişi mümkün olduğunca görünür kalsın: B-roll üst ~%55'te yuvarlak köşeli, gölgeli kart (kişi altta konuşmaya devam eder), ya da tam ekran B-roll + kişi köşede yuvarlak/kare küçük pencere. Ekran kaydı yataysa tam genişlikte, okunaklı göster; önemli bölge küçük kalıyorsa `crop` ile oraya yakınlaş."} Giriş/çıkış kısa (4–8 kare) ve kılavuzun diline uygun. B-roll üstüne gerekirse ok/daire/vurgu ile önemli yeri işaret et. Altyazı B-roll sırasında da sürer ve okunaklı kalır.
+  - Prompt bir B-roll'un nerede/nasıl gösterileceğini söylüyorsa yorum yapmadan aynen uygula.
+  - Stil kılavuzu "kişi hep tam ekran", "tam ekran/yarım ekran grafik yok" ya da "kaynak dışında görüntü yok" dese bile **B-roll bunun istisnasıdır** (kullanıcının açık isteği). B-roll aralıkları dışında kılavuz aynen geçerlidir.
+  - Kontrol: her B-roll kesitinin ortasından \`still\` al; görünüyor, doğru anda ve okunaklı mı bak.`;
 }
 
 function formatSeconds(value: number): string {
@@ -302,7 +322,7 @@ ${lines.join("\n")}
 `;
 }
 
-function buildBrief({ props, frames, outroFrames, sources, references, music, musicSeconds, assets, sfx, cut, skillFrames }: BriefInput): string {
+function buildBrief({ props, frames, outroFrames, sources, references, music, musicSeconds, assets, broll, sfx, cut, skillFrames }: BriefInput): string {
   const vt = `node "${slash(TOOLS)}"`;
   const tsc = `node "${slash(path.join(REPO, "node_modules", "typescript", "bin", "tsc"))}" -p tsconfig.json`;
   const seconds = frames / props.fps;
@@ -367,6 +387,7 @@ ${
 - Kompozisyon: \`src/Root.tsx\` (id "Main"). **Root.tsx ve index.ts dosyalarına dokunma.** Ana bileşen \`src/Video.tsx\` içindeki \`export const Video\`. Diğer bileşenleri \`src/\` altında istediğin gibi böl.
 ${cut ? describeCutSources(sources) : describeSources(sources, props.fps)}
 ${describeReferences(references, strict)}
+${describeBroll(broll, cut, !portrait)}
 ${music ? `- Arka plan müziği: \`staticFile("${music}")\` (${(musicSeconds ?? 0).toFixed(2)} sn). Kullanıcı müziği kendisi ayarlayıp verdi. Kurallar:
   - Müzik kompozisyonun **0. karesinde, müziğin 0. saniyesinden** başlar. \`trimBefore\` kullanma, "daha iyi" bir başlangıç noktası arama, müziği kendi kararınla kırpma.
   - Video boyunca **kesintisiz** çalar, kapanış kartı dahil. Müzik videodan kısaysa sonunda başa sarar; iki tur ~1 sn yumuşak geçişle birbirine bağlanır, arada sessizlik olmaz. Müzik uzunsa videonun bitişinde kesilir: son 1.5–2 sn'de yumuşakça 0'a iner (son karede müzik sesi 0).
@@ -514,6 +535,13 @@ export async function prepareWorkspace(jobId: string, props: StudioInputProps): 
     assets.push(name);
   }
 
+  const broll: BrollClip[] = [];
+  for (const relativePath of props.brollVideos) {
+    const name = brollName(relativePath);
+    await copyMedia(relativePath, path.join(publicDir, name));
+    broll.push({ name, info: await probeMedia(path.join(publicDir, name)) });
+  }
+
   const sfx: SfxClip[] = [];
   if (props.sfxMode === "library") {
     const library = await listSfx();
@@ -563,7 +591,7 @@ export async function prepareWorkspace(jobId: string, props: StudioInputProps): 
   await fs.writeFile(path.join(workspace, "src", "Video.tsx"), placeholderVideo(sources), "utf8");
 
   const skillFrames = await copySkillFrames(workspace, props.styleSkills);
-  const brief = buildBrief({ props, frames, outroFrames, sources, references, music, musicSeconds, assets, sfx, cut, skillFrames });
+  const brief = buildBrief({ props, frames, outroFrames, sources, references, music, musicSeconds, assets, broll, sfx, cut, skillFrames });
   await fs.writeFile(path.join(workspace, "BRIEF.md"), brief, "utf8");
 
   const prompt = `${brief}\n\n---\nBu talimat \`BRIEF.md\` dosyasında da duruyor; uzun çalışmada gerekirse tekrar oku. Şimdi başla.`;
@@ -813,6 +841,9 @@ async function restoreSettingsMedia(props: StudioInputProps, publicDir: string):
   }
   for (const relativePath of props.assetImages) {
     await copyMedia(relativePath, path.join(publicDir, "assets", path.basename(relativePath)));
+  }
+  for (const relativePath of props.brollVideos) {
+    await copyMedia(relativePath, path.join(publicDir, brollName(relativePath)));
   }
   // Kurgulanmış video arşivlenmez; kayıtlı kurgu planından yeniden üretilir.
   const workspace = path.dirname(publicDir);

@@ -1,4 +1,4 @@
-export type MediaKind = "sources" | "references" | "music" | "assets" | "sfx";
+export type MediaKind = "sources" | "references" | "broll" | "music" | "assets" | "sfx";
 
 export type MediaItem = {
   name: string;

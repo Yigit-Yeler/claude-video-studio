@@ -47,6 +47,7 @@ function settingRows(record: RenderRecord): [string, ReactNode][] {
     ["Model", record.modelName ?? s.model ?? "—"],
     ["Efor", EFFORT_LABELS[s.effort ?? ""] ?? "—"],
     ["Kaynak videolar", <ValueList key="src" items={s.sourceVideos.map(fileName)} />],
+    ["B-roll videolar", <ValueList key="broll" items={(s.brollVideos ?? []).map(fileName)} />],
     ["Referans videolar", <ValueList key="ref" items={s.referenceVideos.map(fileName)} />],
     ["Stil skill'leri", <ValueList key="sk" items={s.styleSkills.map((skill) => `${skill.name}${skill.strict ? " (bağlayıcı)" : ""}`)} />],
     ["Çözünürlük / FPS", `${s.width}×${s.height} · ${s.fps} fps`],

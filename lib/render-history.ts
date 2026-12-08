@@ -104,7 +104,7 @@ export async function archiveProject(id: string): Promise<boolean> {
     }
     if (top === "public") {
       if (rest.length === 0) return true;
-      if (rest[0] === "assets") return false;
+      if (rest[0] === "assets" || rest[0] === "broll") return false;
       return !(rest.length === 1 && SETTINGS_MEDIA.test(rest[0]));
     }
     return !isDir && /\.(json|md|ts|tsx)$/i.test(relative);

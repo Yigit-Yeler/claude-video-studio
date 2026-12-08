@@ -9,7 +9,7 @@ export const ACCEPT = {
   sfx: "audio/*,.wav,.mp3,.m4a,.aac,.ogg,.flac",
 } as const;
 
-export type VideoKind = "sources" | "references";
+export type VideoKind = "sources" | "references" | "broll";
 
 /** Listeye öğeyi ekler (aynı yoldaki eskisinin yerine) ve ada göre sıralar. */
 export function upsertMediaItem(list: MediaItem[], item: MediaItem): MediaItem[] {

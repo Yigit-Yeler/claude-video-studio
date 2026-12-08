@@ -25,6 +25,7 @@ export function SourcePreview({ inputProps }: { inputProps: StudioInputProps }) 
     inputProps.skills.textOverlay && "Metin",
     inputProps.skills.vignette && "Vignette",
     inputProps.sourceVideos.length > 1 && `${inputProps.sourceVideos.length} kaynak`,
+    inputProps.brollVideos.length > 0 && `${inputProps.brollVideos.length} B-roll`,
     inputProps.referenceVideos.length > 0 && `${inputProps.referenceVideos.length} referans`,
     inputProps.backgroundMusic && "Müzik",
     sfx,

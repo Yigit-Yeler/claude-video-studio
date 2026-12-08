@@ -1,7 +1,7 @@
 import { Badge, Card, Group, SimpleGrid, Text } from "@mantine/core";
 import { formatBytes, formatTimestamp } from "@/lib/format";
 import type { MediaItem } from "@/lib/media-types";
-import { kindLabel } from "./media-labels";
+import { kindColor, kindLabel } from "./media-labels";
 
 export function MediaGrid({ items }: { items: MediaItem[] }) {
   return (
@@ -21,7 +21,7 @@ export function MediaGrid({ items }: { items: MediaItem[] }) {
             <Text fw={600} lineClamp={1}>
               {item.name}
             </Text>
-            <Badge variant="light" color={item.kind === "sources" ? "violet" : "cyan"}>
+            <Badge variant="light" color={kindColor(item.kind)}>
               {kindLabel(item.kind)}
             </Badge>
           </Group>

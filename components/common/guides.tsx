@@ -35,6 +35,7 @@ export const PAGE_GUIDES = {
     title: "Medya kütüphanesi",
     steps: [
       <><b>Kaynak</b>: videoya dönüşecek ham çekimlerin. Stüdyodan yüklediğin videolar buraya kaydedilir.</>,
+      <><b>B-roll</b>: ekran kaydı, ürün çekimi gibi ek görüntüler. Ajan bunları konuşmanın ilgili yerinde üstüne koyar.</>,
       <><b>Referans</b>: tarzını taklit etmek istediğin örnek videolar. Ajan bunları inceler ama çıktıya koymaz.</>,
       <>Dosyaları doğrudan klasöre de kopyalayabilirsin; sonra <b>Yenile</b>&apos;ye bas.</>,
     ],

@@ -347,6 +347,7 @@ export async function createRenderJob(input: unknown): Promise<RenderJobState> {
   for (const video of props.referenceVideos) await ensureMedia(video, "Referans video");
   await ensureMedia(props.backgroundMusic, "Müzik");
   for (const asset of props.assetImages) await ensureMedia(asset, "Görsel");
+  for (const video of props.brollVideos) await ensureMedia(video, "B-roll video");
 
   const id = randomUUID();
   const model = props.model ?? DEFAULT_MODEL;
@@ -406,6 +407,7 @@ export async function createRevisionJob(input: {
   for (const video of props.referenceVideos) await ensureMedia(video, "Referans video");
   await ensureMedia(props.backgroundMusic, "Müzik");
   for (const asset of props.assetImages) await ensureMedia(asset, "Görsel");
+  for (const video of props.brollVideos) await ensureMedia(video, "B-roll video");
 
   const id = randomUUID();
   const model = props.model ?? DEFAULT_MODEL;

@@ -321,33 +321,57 @@ async function cut(args) {
   const focus = Math.min(1, Math.max(0, Number(flag(args, "focus", 0.5))));
   const fade = 0.015;
 
-  const parts = [];
-  const labels = [];
-  segments.forEach((segment, index) => {
-    const input = files.indexOf(segment.file);
-    const duration = segment.to - segment.from;
-    const fit = sameSize
-      ? ""
-      : `,scale=${width}:${height}:force_original_aspect_ratio=increase:flags=lanczos,crop=${width}:${height}:(iw-${width})*${focus}:(ih-${height})/2`;
-    parts.push(`[${input}:v]trim=start=${segment.from}:end=${segment.to},setpts=PTS-STARTPTS,fps=${fps}${fit},setsar=1[v${index}]`);
-    parts.push(
-      `[${input}:a]atrim=start=${segment.from}:end=${segment.to},asetpts=PTS-STARTPTS,aformat=sample_rates=48000:channel_layouts=stereo,afade=t=in:st=0:d=${fade},afade=t=out:st=${Math.max(0, duration - fade).toFixed(3)}:d=${fade}[a${index}]`,
-    );
-    labels.push(`[v${index}][a${index}]`);
-  });
-  parts.push(`${labels.join("")}concat=n=${segments.length}:v=1:a=1[v][a]`);
-  const script = path.resolve(planFile).replace(/\.json$/i, "") + ".filter.txt";
-  await fs.writeFile(script, parts.join(";\n"), "utf8");
+  // Her aralık ayrı bir ffmpeg ile, kendi konumuna atlayarak kodlanır; sonra parçalar yeniden kodlanmadan
+  // uç uca eklenir. Tek bir filtre grafiğinde 35 trim + concat kullanmak, aralıklar kaynakta geriye gittiğinde
+  // ffmpeg'in sıkıştırılmamış kareleri RAM'de biriktirmesine yol açıyordu (32 GB'lık makineyi kilitledi).
+  // Bu yolda bellek kullanımı aralık sayısından ve sırasından bağımsızdır.
   await fs.mkdir(path.dirname(path.resolve(output)), { recursive: true });
-  await ff([
-    ...files.flatMap((file) => ["-i", file]),
-    "-filter_complex_script", script,
-    "-map", "[v]", "-map", "[a]",
-    "-c:v", "libx264", "-crf", "15", "-preset", "medium", "-g", String(Math.round(fps)), "-pix_fmt", "yuv420p",
-    "-c:a", "aac", "-b:a", "256k", "-ar", "48000", "-movflags", "+faststart",
-    output,
-  ]);
-  const info = await probe(output);
+  const partsDir = path.resolve(output) + ".parts";
+  await fs.rm(partsDir, { recursive: true, force: true });
+  await fs.mkdir(partsDir, { recursive: true });
+  const fit = sameSize
+    ? ""
+    : `,scale=${width}:${height}:force_original_aspect_ratio=increase:flags=lanczos,crop=${width}:${height}:(iw-${width})*${focus}:(ih-${height})/2`;
+  // Kesilmiş videoda her aralığın gerçek süresi (tam kare sayısına yuvarlanmış); kelime zamanları buna göre kayar.
+  const spans = [];
+  let info;
+  try {
+    const list = [];
+    for (const [index, segment] of segments.entries()) {
+      const duration = segment.to - segment.from;
+      if (!(duration > 0)) throw new Error(`Aralık ${index}: bitiş başlangıçtan büyük olmalı (${segment.from} → ${segment.to}).`);
+      const frames = Math.max(1, Math.round(duration * fps));
+      const span = frames / fps;
+      const part = path.join(partsDir, `${String(index).padStart(4, "0")}.mov`);
+      await ff([
+        "-ss", String(segment.from), "-t", (duration + 0.5).toFixed(3), "-i", segment.file,
+        "-map", "0:v:0", "-map", "0:a:0",
+        "-vf", `setpts=PTS-STARTPTS,fps=${fps}${fit},setsar=1,tpad=stop_mode=clone:stop_duration=1`,
+        "-af",
+        `asetpts=PTS-STARTPTS,aformat=sample_rates=48000:channel_layouts=stereo,atrim=end=${duration.toFixed(3)},afade=t=in:st=0:d=${fade},afade=t=out:st=${Math.max(0, duration - fade).toFixed(3)}:d=${fade},apad=whole_dur=${span.toFixed(6)},atrim=end=${span.toFixed(6)}`,
+        "-frames:v", String(frames),
+        "-c:v", "libx264", "-crf", "15", "-preset", "medium", "-g", String(Math.round(fps)), "-pix_fmt", "yuv420p",
+        "-r", String(fps), "-video_track_timescale", "90000",
+        "-c:a", "pcm_s16le", "-ar", "48000",
+        part,
+      ]);
+      list.push(`file '${part.replace(/\\/g, "/").replace(/'/g, "'\\''")}'`);
+      spans.push(span);
+    }
+    const listFile = path.join(partsDir, "list.txt");
+    await fs.writeFile(listFile, list.join("\n") + "\n", "utf8");
+    await ff([
+      "-f", "concat", "-safe", "0", "-i", listFile,
+      "-map", "0:v:0", "-map", "0:a:0",
+      "-c:v", "copy",
+      "-af", "aresample=async=1:first_pts=0",
+      "-c:a", "aac", "-b:a", "256k", "-ar", "48000", "-movflags", "+faststart",
+      output,
+    ]);
+    info = await probe(output);
+  } finally {
+    await fs.rm(partsDir, { recursive: true, force: true });
+  }
 
   // Kelime zamanlarını kesilmiş videoya taşı.
   const transcriptOut = flag(args, "transcript-out", null);
@@ -355,7 +379,7 @@ async function cut(args) {
     const words = [];
     let offset = 0;
     const cache = new Map();
-    for (const segment of segments) {
+    for (const [index, segment] of segments.entries()) {
       const transcriptFile = segment.transcript ?? null;
       let transcript = transcriptFile ? cache.get(transcriptFile) : null;
       if (transcriptFile && !transcript) {
@@ -368,7 +392,7 @@ async function cut(args) {
         const map = (t) => Number((Math.min(segment.to, Math.max(segment.from, t)) - segment.from + offset).toFixed(3));
         words.push({ word: word.word, start: map(word.start), end: map(word.end), probability: word.probability });
       }
-      offset += segment.to - segment.from;
+      offset += spans[index];
     }
     const lines = [
       "{",

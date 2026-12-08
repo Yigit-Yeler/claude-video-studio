@@ -52,6 +52,7 @@ next-env.d.ts
 # kaynak ve referans videoları (büyük, GitHub 100 MB sınırını aşabilir)
 /public/media/sources/*.mp4
 /public/media/references/*.mp4
+/public/media/broll/*.mp4
 
 # yerel Claude Code ayarları (kişisel izinler)
 .claude/settings.local.json
@@ -68,6 +69,8 @@ __pycache__/
 !/public/media/sources/.gitkeep
 /public/media/references/*
 !/public/media/references/.gitkeep
+/public/media/broll/*
+!/public/media/broll/.gitkeep
 /public/media/assets/*
 !/public/media/assets/.gitkeep
 /data/generated-skills/*

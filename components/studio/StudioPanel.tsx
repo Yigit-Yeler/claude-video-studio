@@ -9,7 +9,7 @@ import { useRenderJob } from "@/hooks/useRenderJob";
 import { useStudioMedia } from "@/hooks/useStudioMedia";
 import { useStudioSettings } from "@/hooks/useStudioSettings";
 import { statusColor, statusLabel } from "@/lib/client/render";
-import { MAX_ASSET_IMAGES, MAX_VIDEOS, type StudioInputProps } from "@/lib/studio";
+import { MAX_ASSET_IMAGES, MAX_BROLL_VIDEOS, MAX_VIDEOS, type StudioInputProps } from "@/lib/studio";
 import { AgentPanel } from "./agent/AgentPanel";
 import { RenderResult } from "./agent/RenderResult";
 import { ClaudeSetupAlert } from "./ClaudeSetupAlert";
@@ -108,6 +108,21 @@ export function StudioPanel() {
                   assetRanges: current.assetRanges.filter((range) => range.asset !== path),
                 }))
               }
+            />
+            <VideoListField
+              kind="broll"
+              label="Videoda kullanılacak ek videolar (B-roll)"
+              description="Ekran kaydı, site/proje tanıtımı, ürün çekimi gibi videoda gösterilecek ek görüntüler. Kesilecek konuşma kaynağı değildir: ajan ne gösterdiklerini anlar ve konuşmada ilgili yer geldiğinde üstüne/arasına koyar. Hepsi kullanılır."
+              uploadLabel="Bilgisayardan B-roll video seç"
+              nothingFoundMessage="B-roll video yok"
+              max={MAX_BROLL_VIDEOS}
+              items={media.broll}
+              value={form.brollVideos}
+              onChange={(brollVideos) => update({ brollVideos })}
+              onUploaded={(item) => {
+                media.add("broll", item);
+                update((current) => ({ brollVideos: appendUnique(current.brollVideos, [item.relativePath], MAX_BROLL_VIDEOS) }));
+              }}
             />
             <VideoListField
               kind="references"

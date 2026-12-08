@@ -17,7 +17,7 @@ export async function POST(request: Request) {
   const params = new URL(request.url).searchParams;
   const kind = params.get("kind");
   const name = params.get("name");
-  if (kind !== "sources" && kind !== "references") {
+  if (kind !== "sources" && kind !== "references" && kind !== "broll") {
     return Response.json({ error: "Geçersiz video türü." }, { status: 400 });
   }
   if (!name || !request.body) {
